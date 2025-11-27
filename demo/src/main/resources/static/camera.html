@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>ESP32-CAM 실시간 영상</title>
+  <style>
+    body {
+        font-family: 'Segoe UI', sans-serif;
+        text-align: center;
+        background-color: #f0f0f0;
+    }
+    h2 {
+        margin-top: 30px;
+    }
+    img {
+        width: 640px;
+        height: auto;
+        border: 3px solid #333;
+        border-radius: 10px;
+    }
+    input {
+        margin-top: 20px;
+        padding: 10px;
+        width: 300px;
+    }
+  </style>
+</head>
+<body>
+<h2>ESP32-CAM 실시간 스트림</h2>
+<p>ESP32-CAM IP를 입력하고 "연결"을 누르세요.</p>
+<input id="ipInput" type="text" placeholder="예: 192.168.0.25">
+<button onclick="connectCam()">연결</button>
+
+<div id="camArea" style="margin-top: 20px;">
+  <img id="camStream" src="" alt="영상이 여기에 표시됩니다.">
+</div>
+
+<script>
+  function connectCam() {
+      const ip = document.getElementById("ipInput").value;
+      const url = `http://${ip}:81/stream`;
+      document.getElementById("camStream").src = url;
+  }
+</script>
+</body>
+</html>

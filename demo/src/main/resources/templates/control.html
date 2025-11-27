@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="ko">
+<head>
+  <meta charset="UTF-8"/>
+  <title>RC카 제어</title>
+  <style>
+    body{font-family:system-ui,sans-serif;text-align:center;margin:24px}
+    h1{font-size:40px;margin:4px 0 8px}
+    .status{margin:6px 0 10px;font-size:18px}
+    .msg{color:#555;height:22px;margin-bottom:8px}
+    /* 토글: on/off 이미지를 교체 */
+    .toggle-img{width:86px;height:38px;position:relative;margin:0 auto 10px;cursor:pointer}
+    .toggle-img img{position:absolute;inset:0;border-radius:19px;width:100%;height:100%;object-fit:cover}
+    .toggle-img img.on{display:none}
+    .toggle-img.on img.off{display:none}
+    .toggle-img.on img.on{display:block}
+    /* 패드 */
+    .pad{display:inline-grid;grid-template-columns:90px 90px 90px;gap:12px;margin-top:16px}
+    .btn{width:90px;height:90px;border-radius:16px;border:1px solid #ddd;display:flex;align-items:center;justify-content:center;cursor:pointer;background:#fff}
+    .btn:active{transform:none} /* 눌림시 이미지 변형 방지 */
+    .btn img{width:80px;height:80px;user-select:none;-webkit-user-drag:none}
+    .danger{background:#ffefef;border-color:#ffc2c2}
+    .kbd-hint{color:#666;font-size:13px;margin-top:10px}
+  </style>
+</head>
+<body>
+<h1>RC카 제어</h1>
+
+<!-- ON/OFF 토글: off.jpeg / on.jpeg 사용 -->
+<div id="autoToggle" class="toggle-img" th:classappend="${autoOn} ? ' on'">
+  <img class="off" src="/images/off.jpeg" alt="OFF" draggable="false">
+  <img class="on"  src="/images/on.jpeg"  alt="ON"  draggable="false">
+</div>
+<div class="status">자동 주행 상태: <b id="autoState" th:text="${autoOn} ? 'ON' : 'OFF'">OFF</b></div>
+<div class="msg" th:text="${msg} ?: ''"></div>
+
+<hr/>
+
+<h2>수동 조종</h2>
+<div class="pad">
+  <div></div>
+  <button class="btn" data-action="forward" aria-label="앞으로">
+    <img src="/images/up.jpg" alt="앞으로" draggable="false">
+  </button>
+  <div></div>
+
+  <button class="btn" data-action="left" aria-label="왼쪽">
+    <img src="/images/left.jpg" alt="왼쪽" draggable="false">
+  </button>
+  <button class="btn danger" id="btnStop" data-action="stop" aria-label="정지">
+    <img src="/images/stop.jpg" alt="정지" draggable="false">
+  </button>
+  <button class="btn" data-action="right" aria-label="오른쪽">
+    <img src="/images/right.jpg" alt="오른쪽" draggable="false">
+  </button>
+
+  <div></div>
+  <button class="btn" data-action="backward" aria-label="뒤로">
+    <img src="/images/down.jpg" alt="뒤로" draggable="false">
+  </button>
+  <div></div>
+</div>
+
+<div class="kbd-hint">키보드: <b>W/A/S/D</b> 이동, <b>Space</b> 정지, 중앙 버튼 <b>더블클릭=긴급정지</b></div>
+
+<script th:inline="javascript">
+  let AUTO_ON = /*[[${autoOn}]]*/ false;
+
+  const msgEl   = document.querySelector('.msg');
+  const stateEl = document.getElementById('autoState');
+  const toggleEl= document.getElementById('autoToggle');
+
+  function setMsg(s){ msgEl.textContent = s || ''; }
+  function setAuto(on){
+    AUTO_ON = !!on;
+    stateEl.textContent = on ? 'ON' : 'OFF';
+    toggleEl.classList.toggle('on', on);
+  }
+
+  // 토글 클릭: /auto/start 또는 /auto/stop 호출
+  toggleEl.addEventListener('click', async ()=>{
+    const goingOn = !AUTO_ON;
+    try{
+      await fetch(goingOn ? '/auto/start' : '/auto/stop', {method:'GET'});
+    }catch(e){}
+    setAuto(goingOn);
+    setMsg(goingOn ? '자율주행: ON' : '자율주행: OFF');
+  });
+
+  // 수동 버튼
+  document.querySelectorAll('.btn').forEach(b=>{
+    b.addEventListener('click', ()=> sendAction(b.dataset.action));
+  });
+
+  // WASD + Space
+  const keyMap = { 'w':'forward','a':'left','s':'backward','d':'right',' ':'stop' };
+  const pressed = new Set();
+
+  window.addEventListener('keydown', (e)=>{
+    const k = e.key.toLowerCase();
+    if(!(k in keyMap)) return;
+    if (AUTO_ON) { setMsg('오토모드에서는 수동 조작 불가'); return; }
+    if (pressed.has(k)) return;
+    pressed.add(k);
+    sendAction(keyMap[k]);
+  });
+  window.addEventListener('keyup', (e)=>{
+    const k = e.key.toLowerCase();
+    if(!(k in keyMap)) return;
+    pressed.delete(k);
+    if(k !== ' ') sendAction('stop');
+  });
+
+  async function sendAction(action){
+    if (AUTO_ON && action!=='stop'){ setMsg('오토모드에서는 수동 조작 불가'); return; }
+    try{
+      const res = await fetch('/api/drive?action='+encodeURIComponent(action), {method:'POST'});
+      const data = await res.json();
+      if (!data.ok) setMsg(data.message||'실패');
+      else setMsg(data.message||'OK');
+      if (typeof data.autoOn === 'boolean') setAuto(data.autoOn);
+    }catch(e){ setMsg('전송 실패'); }
+  }
+
+  // 중앙 버튼 더블클릭 → 긴급정지
+  document.getElementById('btnStop').addEventListener('dblclick', async ()=>{
+    await fetch('/api/emergency-stop', {method:'POST'});
+    setAuto(false);
+    setMsg('긴급 정지 전송');
+  });
+</script>
+</body>
+</html>
